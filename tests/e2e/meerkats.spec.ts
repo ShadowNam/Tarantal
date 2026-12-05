@@ -128,6 +128,32 @@ async function outAtLeast(page: Page, n: number): Promise<void> {
   );
 }
 
+/**
+ * Waits until the colony has an adult the shooting test can pick: out, hittable and inside the
+ * screen's middle. The same rule as the pick, so a pup or an edge meerkat being out can't burn the
+ * test's tries in one go (CI 1807, WebKit).
+ */
+async function pickableOut(page: Page): Promise<void> {
+  await page.waitForFunction(
+    (id) => {
+      const g = window.__TM__;
+      return (
+        g?.meerkats.some(
+          (x) =>
+            x.colony === id &&
+            !x.pup &&
+            x.hittable &&
+            ['sit', 'forage', 'sunbathe', 'sentinel'].includes(x.pose) &&
+            x.aimX > g.designWidth * 0.15 &&
+            x.aimX < g.designWidth * 0.85,
+        ) === true
+      );
+    },
+    COLONY,
+    { timeout: 300_000 },
+  );
+}
+
 test.describe('meerkat colonies (v1.7, D-044)', () => {
   test('meerkats appear on a Kalahari hunt and dive after a nearby shot', async ({
     page,
@@ -178,7 +204,7 @@ test.describe('meerkat colonies (v1.7, D-044)', () => {
     // score shows the meerkat's −10 alone. A miss is tried again with a fresh pick.
     let result: { before: number; after: number } | null = null;
     for (let attempt = 0; attempt < 8 && result === null; attempt++) {
-      await outAtLeast(page, 1);
+      await pickableOut(page);
       const shot = await page.evaluate(
         ([id, isTouch]) => {
           const g = window.__TM__;
