@@ -33,6 +33,7 @@ import { plaqueProgress } from '../../meta/journal';
 type PrimaryWeapon = Extract<Weapon, { kind: 'primary' }>;
 type Tab = 'loadout' | 'powerups' | 'birdbook' | 'notaboek' | 'journal';
 const TABS: readonly Tab[] = ['loadout', 'powerups', 'birdbook', 'notaboek', 'journal'];
+type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
 export interface ShedData extends OverlayData {
   readonly journalSection?: JournalSection;
@@ -56,6 +57,7 @@ export class ShedScene extends Phaser.Scene {
     void loadGuide().catch(() => {});
     this.shown = data;
     this.rebuilding = false;
+    this.queued = null;
     const tab = data.tab ?? 'loadout';
     const { width, height } = designSize();
     fitCamera(this.cameras.main);
@@ -73,8 +75,12 @@ export class ShedScene extends Phaser.Scene {
     const rebuild = (patch: Partial<ShedData>): void => {
       // v1.19 (review): a rebuild is on its way (another tab, a page): late art must not restart
       // the scene over it (that dropped the tap: the journal never opened on WebKit).
+      const next = { ...data, ...patch };
+      // 1.25.1: a late-art redraw queued just before this press would restart over it (and its
+      // shutdown drops the delayed restart below): it now starts with this press's data instead.
+      if (this.queued !== null) Object.assign(this.queued, next);
       this.rebuilding = true;
-      this.time.delayedCall(0, () => this.scene.restart({ ...data, ...patch }));
+      this.time.delayedCall(0, () => this.scene.restart(next));
     };
     // Tabs + Settings along the top (v1.7b: a fourth tab, Power-ups, next to the guns).
     const tabW = Math.min(320, (panelW - 60 - 14 * TABS.length) / (TABS.length + 1));
@@ -208,6 +214,19 @@ export class ShedScene extends Phaser.Scene {
   private shedAsked = false;
   /** The data this scene was last started with (the late refresh restarts with it). */
   private shown: ShedData | null = null;
+  /** 1.25.1: the data a queued late-art redraw will start with, until that restart runs. */
+  private queued: Mutable<ShedData> | null = null;
+
+  /**
+   * 1.25.1: redraws the shed with the art that has arrived. Phaser runs the restart on its next
+   * step; a tab or page pressed before then is written into the data it starts with (rebuild), so
+   * the press is not lost under the redraw (nightly CI 1811: the journal never opened on WebKit).
+   */
+  private redraw(shown: ShedData): void {
+    const next: Mutable<ShedData> = { ...shown };
+    this.queued = next;
+    this.scene.restart(next);
+  }
 
   /** One card per primary weapon: equipped, equip, locked (with how to unlock) or "later". */
   private loadout(body: Rect, items: MenuItem[], rebuild: () => void): void {
@@ -250,7 +269,7 @@ export class ShedScene extends Phaser.Scene {
           this.shown !== null &&
           (this.shown.tab ?? 'loadout') === 'loadout'
         )
-          this.scene.restart(this.shown);
+          this.redraw(this.shown);
       });
     }
     weapons.forEach((w, i) => {
@@ -387,7 +406,7 @@ export class ShedScene extends Phaser.Scene {
           this.shown !== null &&
           (this.shown.tab ?? 'loadout') === tab
         )
-          this.scene.restart(this.shown);
+          this.redraw(this.shown);
       })
       .catch(() => {
         this.shedAsked = false;
@@ -521,7 +540,7 @@ export class ShedScene extends Phaser.Scene {
           this.shown !== null &&
           this.shown.tab === 'powerups'
         )
-          this.scene.restart(this.shown);
+          this.redraw(this.shown);
       });
     // v1.7b (D-046): the icons come with the late group: until it lands the cards show the
     // placeholders; then the delivered icons are swapped in and this tab is drawn again.
@@ -536,7 +555,7 @@ export class ShedScene extends Phaser.Scene {
           this.shown !== null &&
           this.shown.tab === 'powerups'
         )
-          this.scene.restart(this.shown);
+          this.redraw(this.shown);
       });
     }
     this.askShedPictures('powerups');
