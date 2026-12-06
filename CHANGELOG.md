@@ -3,6 +3,13 @@
 All notable changes to Tarantal Madness. Versions follow [Semantic Versioning](https://semver.org).
 Decision records for each milestone are in `docs/05-DECISIONS-AND-RESEARCH.md` (D-017 … D-028).
 
+## [1.25.1] — Shed tap fix (6 Dec 2026)
+
+Fix release; no new decision record.
+
+- A Gun Shed tab or Journal page pressed just as late artwork finished loading could be lost (the
+  shed redrew on the Guns tab). The press now carries into that redraw.
+
 ## [1.25.0] — Review follow-through (15 Nov 2026)
 
 Decision record D-089.
